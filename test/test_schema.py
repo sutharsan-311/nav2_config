@@ -1525,6 +1525,31 @@ def test_docking_server_default_matches_source(parsed_params, param, expected_de
         )
 
 
+def test_docking_server_navigator_bt_xml_default_matches_source(parsed_params):
+    """``navigator_bt_xml`` must carry its empty-string source default.
+
+    This top-level docking_server parameter is declared by the docking Navigator
+    (``nav2_docking/opennav_docking/src/navigator.cpp``:
+    ``declare_or_get_parameter("navigator_bt_xml", std::string(""))``), not by
+    ``parameter_handler.cpp``, so it falls outside
+    ``DOCKING_SERVER_SOURCE_DEFAULTS`` and nothing else pins its value. An empty
+    string means "use the server's default navigate-to-pose behavior tree"; a
+    silent edit to a non-empty default would make the GUI advertise a bogus BT
+    path. This locks the default to source truth.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server"
+        and not p.plugin
+        and p.param == "navigator_bt_xml"
+    ]
+    assert matches, "docking_server param 'navigator_bt_xml' is missing from the schema"
+    assert matches[0].default == "", (
+        f"'navigator_bt_xml' default is {matches[0].default!r}; "
+        f"source (navigator.cpp) declares an empty string"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
