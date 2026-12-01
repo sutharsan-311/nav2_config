@@ -1369,6 +1369,110 @@ def test_simple_charging_dock_param_set_matches_source(parsed_params):
     )
 
 
+# The full set of parameters the SimpleNonChargingDock plugin declares in source,
+# mapped to the exact default each ``declare_or_get_parameter`` call uses, from
+# nav2_docking/opennav_docking/src/simple_non_charging_dock.cpp (ROS 2 Jazzy).
+# SimpleNonChargingDock is the docking_server's *second* bundled dock plugin
+# (registered in opennav_docking/plugins.xml alongside SimpleChargingDock); it is
+# a strict subset of the charging dock, declaring every charging-dock parameter
+# except the two battery-specific ones (``use_battery_status`` and
+# ``charging_threshold``), with identical defaults. The bundled sample
+# nav2_params.yaml only configures one dock plugin, so the auto-generated
+# param-gap backlog never surfaces this plugin — yet real users select it for
+# non-charging docks. Because the schema keys a parameter by its bare
+# ``(node, param)`` name (shared across both dock plugins), these entries already
+# exist under docking_server; this table pins that the non-charging plugin's full
+# declared set is covered with source-correct defaults, and
+# ``test_simple_non_charging_dock_is_charging_dock_subset`` locks the subset
+# relationship so neither list can silently drift. Update it only alongside a
+# verified upstream change, citing the source line.
+SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS = {
+    "use_external_detection_pose": False,
+    "external_detection_timeout": 1.0,
+    "external_detection_translation_x": -0.20,
+    "external_detection_translation_y": 0.0,
+    "external_detection_rotation_yaw": 0.0,
+    "external_detection_rotation_pitch": 1.57,
+    "external_detection_rotation_roll": -1.57,
+    "filter_coef": 0.1,
+    "detector_service_name": "",
+    "detector_service_timeout": 5.0,
+    "subscribe_toggle": False,
+    "use_stall_detection": False,
+    "stall_joint_names": [],
+    "stall_velocity_threshold": 1.0,
+    "stall_effort_threshold": 1.0,
+    "docking_threshold": 0.05,
+    "staging_x_offset": -0.7,
+    "staging_yaw_offset": 0.0,
+    "dock_direction": "forward",
+    "rotate_to_dock": False,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS.items()],
+)
+def test_simple_non_charging_dock_default_matches_source(parsed_params, param, expected_default):
+    """Each SimpleNonChargingDock param must be covered with its source default.
+
+    SimpleNonChargingDock shares its parameter names (and defaults) with
+    SimpleChargingDock, so the schema's existing ``docking_server`` entries carry
+    these values; this guards that every parameter the non-charging plugin
+    declares in ``simple_non_charging_dock.cpp`` is present and source-accurate,
+    independent of which dock plugin the entry is attributed to. See
+    ``SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server" and p.param == param
+    ]
+    assert matches, (
+        f"SimpleNonChargingDock param '{param}' is missing from the schema"
+    )
+    actual = matches[0].default
+    if isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_simple_non_charging_dock_is_charging_dock_subset():
+    """SimpleNonChargingDock's param set must be the charging dock minus battery keys.
+
+    Both plugins are declared in the same source tree and share the same bare
+    parameter names; the non-charging dock declares every charging-dock parameter
+    except the two battery-specific ones. Pinning this relationship means a future
+    edit to either source table (``SIMPLE_CHARGING_DOCK_SOURCE_DEFAULTS`` or
+    ``SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS``) that breaks the subset invariant
+    fails loudly instead of silently diverging from
+    ``simple_non_charging_dock.cpp``.
+    """
+    charging = set(SIMPLE_CHARGING_DOCK_SOURCE_DEFAULTS)
+    non_charging = set(SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS)
+    battery_only = {"use_battery_status", "charging_threshold"}
+    assert non_charging == charging - battery_only, (
+        f"SimpleNonChargingDock param set is not the charging dock minus "
+        f"{battery_only}: missing={(charging - battery_only) - non_charging}, "
+        f"unexpected={non_charging - (charging - battery_only)}"
+    )
+    # Defaults shared by both plugins must agree with the charging-dock source.
+    for param, default in SIMPLE_NON_CHARGING_DOCK_SOURCE_DEFAULTS.items():
+        assert SIMPLE_CHARGING_DOCK_SOURCE_DEFAULTS[param] == default, (
+            f"'{param}' default differs between dock plugins: "
+            f"charging={SIMPLE_CHARGING_DOCK_SOURCE_DEFAULTS[param]!r}, "
+            f"non_charging={default!r}"
+        )
+
+
 # The full set of ``controller.*`` parameters the docking Controller declares in
 # source, mapped to the exact default each ``declare_or_get_parameter`` call
 # uses, from nav2_docking/opennav_docking/src/controller.cpp (ROS 2 Jazzy). The
