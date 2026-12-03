@@ -3648,6 +3648,75 @@
     "post_set_action": null
   },
   {
+    "node": "planner_server",
+    "param": "GridBased.how_many_corners",
+    "type": "int",
+    "default": 8,
+    "range": null,
+    "unit": "",
+    "description": "Graph connectivity used by the Theta* search: 8 for an 8-connected grid (allows diagonal moves) or 4 for a 4-connected grid. Only the values 4 and 8 are accepted; any other value is overridden back to 8.",
+    "impact": "8-connectivity lets the search consider diagonal neighbours, producing shorter, more any-angle paths at the cost of expanding more nodes per cell; 4-connectivity is cheaper but yields blockier paths. Leave at 8 for most robots.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ThetaStarPlanner",
+    "hot_reload": true,
+    "tags": [
+      "planner",
+      "theta-star",
+      "connectivity",
+      "search"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "planner_server",
+    "param": "GridBased.w_euc_cost",
+    "type": "double",
+    "default": 1.0,
+    "range": {
+      "min": 0.0,
+      "max": 10.0
+    },
+    "unit": "",
+    "description": "Weight applied to the Euclidean-distance (path length) term of the Theta* cost function. Higher values make straight-line path length dominate the cost, producing tauter, more any-angle paths.",
+    "impact": "Raising w_euc_cost yields straighter, shorter paths and can reduce planning time; lowering it lets the traversal-cost term pull paths toward the middle of free space. Must be greater than 0 — the planner rejects values <= 0 on dynamic update. Tune jointly with w_traversal_cost.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ThetaStarPlanner",
+    "hot_reload": true,
+    "tags": [
+      "planner",
+      "theta-star",
+      "cost",
+      "tuning"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "planner_server",
+    "param": "GridBased.w_traversal_cost",
+    "type": "double",
+    "default": 2.0,
+    "range": {
+      "min": 0.0,
+      "max": 10.0
+    },
+    "unit": "",
+    "description": "Weight applied to the costmap-traversal term of the Theta* cost function, which penalises passing through high-cost cells. The term grows quadratically with cell cost, so this parameter controls how steeply high-cost regions are avoided.",
+    "impact": "Higher w_traversal_cost pushes paths further from obstacles (through the middle of spaces) but makes them less taut and can increase node expansions and planning time; lower values hug shorter routes closer to obstacles. Must be greater than 0 — the planner rejects values <= 0 on dynamic update. Tune jointly with w_euc_cost.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ThetaStarPlanner",
+    "hot_reload": true,
+    "tags": [
+      "planner",
+      "theta-star",
+      "cost",
+      "obstacle"
+    ],
+    "post_set_action": null
+  },
+  {
     "node": "bt_navigator",
     "param": "navigators",
     "type": "string_array",
