@@ -4,6 +4,7 @@
 """Tests for nav2_params.json schema loading and correctness."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -1652,6 +1653,88 @@ def test_docking_server_navigator_bt_xml_default_matches_source(parsed_params):
         f"'navigator_bt_xml' default is {matches[0].default!r}; "
         f"source (navigator.cpp) declares an empty string"
     )
+
+
+# The following_server's own (non-plugin, non-``controller.*``) parameters,
+# mapped to the exact default each ``declare_or_get_parameter`` call uses in
+# nav2_following/opennav_following/src/parameter_handler.cpp. The following_server
+# is the second lifecycle node (alongside docking_server) that hosts the reused
+# opennav_docking Controller, and its own server-level timeouts, tolerances,
+# frames and search behaviour are declared together in this one handler. The
+# generic ``test_numeric_default_within_range`` only checks a default sits in its
+# own declared range, which would let a silent edit of (for example)
+# detection_timeout from 2.0 to 20.0 pass. This table locks these defaults to
+# source truth. Scope is deliberately limited to the server's own parameters:
+# the node's ``controller.*`` entries are carried with a bare ``param`` leaf plus
+# an explicit ``ros2_name`` (e.g. ``k_phi`` -> ``controller.k_phi``) and are
+# pinned for the docking Controller in ``DOCKING_CONTROLLER_SOURCE_DEFAULTS``, so
+# no param-set equality test accompanies this table. ``controller.use_collision_detection``
+# is likewise a controller-namespaced parameter (declared here but under the
+# ``controller.`` prefix) and is intentionally excluded. ``search_angle`` is
+# declared as ``M_PI_2`` (half pi) in source. Update it only alongside a verified
+# upstream change, citing the source line.
+FOLLOWING_SERVER_SOURCE_DEFAULTS = {
+    "controller_frequency": 50.0,
+    "detection_timeout": 2.0,
+    "rotate_to_object_timeout": 10.0,
+    "static_object_timeout": -1.0,
+    "linear_tolerance": 0.15,
+    "angular_tolerance": 0.15,
+    "max_retries": 3,
+    "base_frame": "base_link",
+    "fixed_frame": "odom",
+    "desired_distance": 1.0,
+    "skip_orientation": True,
+    "search_by_rotating": False,
+    "search_angle": math.pi / 2.0,
+    "transform_tolerance": 0.1,
+    "odom_topic": "odom",
+    "odom_duration": 0.3,
+    "filter_coef": 0.1,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in FOLLOWING_SERVER_SOURCE_DEFAULTS.items()],
+)
+def test_following_server_default_matches_source(parsed_params, param, expected_default):
+    """Each following_server own param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from the following_server's ``parameter_handler.cpp``; see
+    ``FOLLOWING_SERVER_SOURCE_DEFAULTS``. Only the server's own (non-plugin,
+    non-``controller.*``) parameters are matched; the node's controller params are
+    pinned by ``DOCKING_CONTROLLER_SOURCE_DEFAULTS``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "following_server"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"following_server param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, int):
+        assert actual == expected_default and not isinstance(actual, bool), (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
