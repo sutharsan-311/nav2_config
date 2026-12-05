@@ -17897,6 +17897,7 @@
   {
     "node": "following_server",
     "param": "use_collision_detection",
+    "ros2_name": "controller.use_collision_detection",
     "type": "bool",
     "default": false,
     "range": null,
