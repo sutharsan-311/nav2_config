@@ -1737,6 +1737,40 @@ def test_following_server_default_matches_source(parsed_params, param, expected_
         )
 
 
+def test_following_server_param_set_matches_source(parsed_params):
+    """The following_server's own params must be exactly the source set.
+
+    Companion to ``test_following_server_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if a server-level param
+    were dropped (lost coverage) or an extra one hallucinated (a key that never
+    binds on a running node). This asserts set equality against
+    ``FOLLOWING_SERVER_SOURCE_DEFAULTS`` (from the following_server's
+    ``parameter_handler.cpp``), mirroring
+    ``test_docking_controller_param_set_matches_source``.
+
+    Scope matches the defaults table: only the server's own parameters. The
+    node's controller params are carried with a bare ``param`` leaf plus an
+    explicit ``controller.*`` ``ros2_name`` (pinned by
+    ``DOCKING_CONTROLLER_SOURCE_DEFAULTS``), and ``use_collision_detection`` is
+    declared under the ``controller.`` prefix too
+    (``parameter_handler.cpp``: ``declare_or_get_parameter(
+    "controller.use_collision_detection", false)``); all of these resolve to a
+    ``controller.*`` effective ``ros2_name`` and are excluded here. The filter is
+    therefore on the effective ``ros2_name`` prefix, not the display ``param``.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "following_server"
+        and not p.plugin
+        and not p.ros2_name.startswith("controller.")
+    }
+    expected = set(FOLLOWING_SERVER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"following_server own schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
