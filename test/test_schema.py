@@ -1556,6 +1556,69 @@ def test_docking_controller_param_set_matches_source(parsed_params):
     )
 
 
+# The set of docking ``controller.*`` params that are genuinely live-reconfigurable,
+# taken from the ``Controller::updateParametersCallback`` if/else chain in
+# nav2_docking/opennav_docking/src/controller.cpp (ROS 2 Jazzy). The callback only
+# re-reads PARAMETER_DOUBLE values, and within the doubles it explicitly handles
+# every ``controller.*`` double *except* ``transform_tolerance`` — so a runtime
+# ``set`` of transform_tolerance is accepted but silently never applied, making it
+# effectively static like the bool/string params (use_collision_detection,
+# costmap_topic, footprint_topic). The schema's ``hot_reload`` flag is what the GUI
+# uses to decide whether a change takes effect without a node restart, so a wrong
+# flag here is a user-facing correctness bug (it would promise a live update that
+# never happens). The generic hot_reload tests only check the field is a bool; this
+# pins the actual true/false value of every docking controller param to the source
+# callback. Update it only alongside a verified upstream change, citing the line.
+DOCKING_CONTROLLER_HOT_RELOADABLE = {
+    "controller.k_phi": True,
+    "controller.k_delta": True,
+    "controller.beta": True,
+    "controller.lambda": True,
+    "controller.v_linear_min": True,
+    "controller.v_linear_max": True,
+    "controller.v_angular_max": True,
+    "controller.slowdown_radius": True,
+    "controller.deceleration_max": True,
+    "controller.rotate_to_heading_angular_vel": True,
+    "controller.rotate_to_heading_max_angular_accel": True,
+    "controller.use_collision_detection": False,
+    "controller.costmap_topic": False,
+    "controller.footprint_topic": False,
+    "controller.transform_tolerance": False,
+    "controller.projection_time": True,
+    "controller.simulation_time_step": True,
+    "controller.dock_collision_threshold": True,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_hot_reload",
+    [pytest.param(p, h, id=p) for p, h in DOCKING_CONTROLLER_HOT_RELOADABLE.items()],
+)
+def test_docking_controller_hot_reload_matches_source(
+    parsed_params, param, expected_hot_reload
+):
+    """Each docking ``controller.*`` param's ``hot_reload`` must match the callback.
+
+    The dynamic-reconfigure callback in ``controller.cpp`` only re-applies a param
+    if the name appears in its if/else chain. ``transform_tolerance`` is a double
+    that is declared but *not* in that chain, so it is not live-reconfigurable
+    despite being numeric; the bool and string params are likewise static. This
+    locks each flag to that source truth so the GUI never promises a live update
+    the node will not honor. See ``DOCKING_CONTROLLER_HOT_RELOADABLE``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server" and p.param == param
+    ]
+    assert matches, f"docking Controller param '{param}' is missing from the schema"
+    actual = matches[0].hot_reload
+    assert actual is expected_hot_reload, (
+        f"'{param}' hot_reload is {actual!r}; source "
+        f"updateParametersCallback implies {expected_hot_reload!r}"
+    )
+
+
 # The docking_server's own (non-plugin, non-``controller.*``) parameters, mapped
 # to the exact default each ``declare_or_get_parameter`` call uses in
 # nav2_docking/opennav_docking/src/parameter_handler.cpp (ROS 2 Jazzy). These
