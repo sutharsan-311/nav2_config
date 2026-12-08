@@ -1619,6 +1619,72 @@ def test_docking_controller_hot_reload_matches_source(
     )
 
 
+# Every docking ``controller.*`` double is subject to a non-negativity floor
+# enforced by ``Controller::validateParameterUpdatesCallback`` in
+# nav2_docking/opennav_docking/src/controller.cpp (ROS 2 Jazzy). That on-set
+# callback walks every parameter whose name starts with ``controller.`` and, for
+# any ``PARAMETER_DOUBLE``, rejects the update with ``result.successful = false``
+# when ``parameter.as_double() < 0.0`` ("it should be >=0. Ignoring parameter
+# update."). The check is unconditional across the doubles — unlike
+# updateParametersCallback it does not single out any name — so the node will
+# refuse a negative value for all of them, including ``transform_tolerance``
+# (which is validated here even though it is not live-applied). The schema's
+# ``range.min`` is what the GUI uses to clamp/validate user input, so a min below
+# 0.0 (or a missing min) would let the GUI offer a value the node always rejects.
+# This pins ``range.min == 0.0`` for each docking controller double to that source
+# floor. The upper bounds are plugin/robot-specific and are intentionally not
+# asserted here. Update only alongside a verified upstream change, citing the line.
+DOCKING_CONTROLLER_NONNEGATIVE_DOUBLES = (
+    "controller.k_phi",
+    "controller.k_delta",
+    "controller.beta",
+    "controller.lambda",
+    "controller.v_linear_min",
+    "controller.v_linear_max",
+    "controller.v_angular_max",
+    "controller.slowdown_radius",
+    "controller.deceleration_max",
+    "controller.rotate_to_heading_angular_vel",
+    "controller.rotate_to_heading_max_angular_accel",
+    "controller.transform_tolerance",
+    "controller.projection_time",
+    "controller.simulation_time_step",
+    "controller.dock_collision_threshold",
+)
+
+
+@pytest.mark.parametrize(
+    "param",
+    [pytest.param(p, id=p) for p in DOCKING_CONTROLLER_NONNEGATIVE_DOUBLES],
+)
+def test_docking_controller_double_min_is_nonnegative(parsed_params, param):
+    """Each docking ``controller.*`` double must carry a ``range.min`` of 0.0.
+
+    ``validateParameterUpdatesCallback`` in ``controller.cpp`` rejects any
+    ``controller.*`` double set below 0.0, so the schema must advertise that floor
+    for the GUI to clamp input correctly. The generic range tests only check
+    ``min < max`` and that the default sits inside the range; neither pins the min
+    to the source-enforced 0.0. See ``DOCKING_CONTROLLER_NONNEGATIVE_DOUBLES``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server" and p.param == param
+    ]
+    assert matches, f"docking Controller param '{param}' is missing from the schema"
+    defn = matches[0]
+    assert defn.type == "double", (
+        f"'{param}' is type {defn.type!r}; source declares a double"
+    )
+    assert defn.range is not None and defn.range.min is not None, (
+        f"'{param}' has no range.min; source validateParameterUpdatesCallback "
+        f"enforces a >= 0.0 floor"
+    )
+    assert abs(defn.range.min - 0.0) < 1e-9, (
+        f"'{param}' range.min is {defn.range.min!r}; source "
+        f"validateParameterUpdatesCallback rejects values < 0.0"
+    )
+
+
 # The docking_server's own (non-plugin, non-``controller.*``) parameters, mapped
 # to the exact default each ``declare_or_get_parameter`` call uses in
 # nav2_docking/opennav_docking/src/parameter_handler.cpp (ROS 2 Jazzy). These
