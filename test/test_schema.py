@@ -1900,6 +1900,103 @@ def test_following_server_param_set_matches_source(parsed_params):
     )
 
 
+# The full set of parameters the velocity_smoother declares in source, mapped to
+# the exact default each ``declare_or_get_parameter`` call uses, from
+# nav2_velocity_smoother/src/velocity_smoother.cpp (ROS 2 Jazzy). The
+# velocity_smoother is a plain lifecycle node with no plugins, so every entry is
+# one of its own params (``plugin: null``). The generic tests only check that a
+# default matches its own declared ``type``, so a silent edit of (for example)
+# ``smoothing_frequency`` from 20.0 to 200.0, or a sign flip in the
+# ``max_decel`` vector, would pass. This table locks each default to source truth
+# and, via ``test_velocity_smoother_param_set_matches_source``, forbids a dropped
+# or hallucinated key. The per-axis vectors are [x, y, theta].
+VELOCITY_SMOOTHER_SOURCE_DEFAULTS = {
+    "smoothing_frequency": 20.0,
+    "feedback": "OPEN_LOOP",
+    "scale_velocities": False,
+    "max_velocity": [0.50, 0.0, 2.5],
+    "min_velocity": [-0.50, 0.0, -2.5],
+    "max_accel": [2.5, 0.0, 3.2],
+    "max_decel": [-2.5, 0.0, -3.2],
+    "odom_topic": "odom",
+    "odom_duration": 0.1,
+    "deadband_velocity": [0.0, 0.0, 0.0],
+    "velocity_timeout": 1.0,
+    "use_realtime_priority": False,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in VELOCITY_SMOOTHER_SOURCE_DEFAULTS.items()],
+)
+def test_velocity_smoother_default_matches_source(parsed_params, param, expected_default):
+    """Each velocity_smoother param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from the velocity_smoother's ``configure()`` in
+    ``nav2_velocity_smoother/src/velocity_smoother.cpp``; see
+    ``VELOCITY_SMOOTHER_SOURCE_DEFAULTS``. The node has no plugins, so every param
+    is one of its own.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "velocity_smoother"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"velocity_smoother param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, list):
+        assert isinstance(actual, list) and len(actual) == len(expected_default), (
+            f"'{param}' default {actual!r} is not a {len(expected_default)}-element "
+            f"list (source declares {expected_default!r})"
+        )
+        for a, e in zip(actual, expected_default):
+            assert abs(a - e) < 1e-9, (
+                f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+            )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_velocity_smoother_param_set_matches_source(parsed_params):
+    """The velocity_smoother's params must be exactly the source set.
+
+    Companion to ``test_velocity_smoother_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if a param were dropped
+    (lost coverage) or an extra one hallucinated (a key that never binds on a
+    running node). This asserts set equality against
+    ``VELOCITY_SMOOTHER_SOURCE_DEFAULTS`` (from the velocity_smoother's
+    ``velocity_smoother.cpp``), mirroring
+    ``test_following_server_param_set_matches_source``.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "velocity_smoother"
+        and not p.plugin
+    }
+    expected = set(VELOCITY_SMOOTHER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"velocity_smoother schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
