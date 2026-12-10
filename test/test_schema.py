@@ -1997,6 +1997,102 @@ def test_velocity_smoother_param_set_matches_source(parsed_params):
     )
 
 
+# The collision_monitor's own scalar parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in
+# nav2_collision_monitor/src/collision_monitor_node.cpp (ROS 2 Jazzy). The
+# collision_monitor is a safety node that gates the robot's velocity command, so
+# a silent default drift here (e.g. a longer ``source_timeout`` that keeps acting
+# on stale sensor data, or a flipped ``base_shift_correction``) is a safety-
+# relevant correctness bug. The generic tests only check a default matches its own
+# declared ``type``, which would let an edit of (for example) ``source_timeout``
+# from 2.0 to 20.0 pass. This table locks each scalar default to source truth and,
+# via ``test_collision_monitor_param_set_matches_source``, forbids a dropped or
+# hallucinated scalar key. The two required list parameters ``polygons`` and
+# ``observation_sources`` are declared with ``declare_or_get_parameter<std::vector
+# <std::string>>`` and carry *no* source default (they must be provided by the
+# user), so they are intentionally excluded from this table and from the scalar
+# param-set check. Update it only alongside a verified upstream change, citing the
+# source line.
+COLLISION_MONITOR_SOURCE_DEFAULTS = {
+    "use_realtime_priority": False,
+    "enabled": True,
+    "cmd_vel_in_topic": "cmd_vel_smoothed",
+    "cmd_vel_out_topic": "cmd_vel",
+    "state_topic": "",
+    "base_frame_id": "base_footprint",
+    "odom_frame_id": "odom",
+    "transform_tolerance": 0.1,
+    "source_timeout": 2.0,
+    "base_shift_correction": True,
+    "stop_pub_timeout": 1.0,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in COLLISION_MONITOR_SOURCE_DEFAULTS.items()],
+)
+def test_collision_monitor_default_matches_source(parsed_params, param, expected_default):
+    """Each collision_monitor scalar param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from the node's ``getParameters()`` in
+    ``nav2_collision_monitor/src/collision_monitor_node.cpp``; see
+    ``COLLISION_MONITOR_SOURCE_DEFAULTS``. The required list params ``polygons``
+    and ``observation_sources`` have no source default and are excluded.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "collision_monitor"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"collision_monitor param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_collision_monitor_param_set_matches_source(parsed_params):
+    """The collision_monitor's scalar params must be exactly the source set.
+
+    Companion to ``test_collision_monitor_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if a scalar param were
+    dropped (lost coverage) or an extra one hallucinated (a key that never binds on
+    a running node). This asserts set equality against
+    ``COLLISION_MONITOR_SOURCE_DEFAULTS`` (from ``collision_monitor_node.cpp``) over
+    the node's own non-list params, mirroring
+    ``test_velocity_smoother_param_set_matches_source``. The ``string_array`` params
+    ``polygons`` and ``observation_sources`` are the node's required user-supplied
+    lists (no source default) and are excluded from this scalar check.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "collision_monitor"
+        and not p.plugin
+        and p.type != "string_array"
+    }
+    expected = set(COLLISION_MONITOR_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"collision_monitor scalar schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
