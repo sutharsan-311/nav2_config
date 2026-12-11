@@ -2093,6 +2093,93 @@ def test_collision_monitor_param_set_matches_source(parsed_params):
     )
 
 
+# The smoother_server's own scalar parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in on_configure() in
+# nav2_smoother/src/nav2_smoother.cpp (ROS 2 Jazzy). These are the collision
+# checker's wiring: ``costmap_topic``/``footprint_topic`` default to the *global*
+# costmap (unlike the local-costmap defaults used by the docking controller and
+# the controller_server's own plugins), and ``robot_base_frame`` defaults to
+# ``base_link`` rather than the ``base_footprint`` seen elsewhere, so a copy-paste
+# of a sibling node's default here would silently point the smoother at the wrong
+# frame or topic. The generic tests only check a default matches its declared
+# ``type``, which would let an edit of (for example) ``transform_tolerance`` from
+# 0.1 to 1.0 pass. This table locks each scalar default to source truth and, via
+# ``test_smoother_server_param_set_matches_source``, forbids a dropped or
+# hallucinated scalar key. The ``string_array`` param ``smoother_plugins`` carries
+# a source default (``["simple_smoother"]``) but is the plugin-list parameter and
+# is excluded from the scalar set check. Update it only alongside a verified
+# upstream change, citing the source line.
+SMOOTHER_SERVER_SOURCE_DEFAULTS = {
+    "costmap_topic": "global_costmap/costmap_raw",
+    "footprint_topic": "global_costmap/published_footprint",
+    "robot_base_frame": "base_link",
+    "transform_tolerance": 0.1,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in SMOOTHER_SERVER_SOURCE_DEFAULTS.items()],
+)
+def test_smoother_server_default_matches_source(parsed_params, param, expected_default):
+    """Each smoother_server scalar param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from ``SmootherServer::on_configure()`` in
+    ``nav2_smoother/src/nav2_smoother.cpp``; see ``SMOOTHER_SERVER_SOURCE_DEFAULTS``.
+    The plugin-list param ``smoother_plugins`` is covered separately.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "smoother_server"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"smoother_server param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_smoother_server_param_set_matches_source(parsed_params):
+    """The smoother_server's scalar params must be exactly the source set.
+
+    Companion to ``test_smoother_server_default_matches_source``: the defaults test
+    pins each *present* value but would stay green if a scalar param were dropped
+    (lost coverage) or an extra one hallucinated (a key that never binds on a
+    running node). This asserts set equality against
+    ``SMOOTHER_SERVER_SOURCE_DEFAULTS`` (from ``nav2_smoother.cpp``) over the node's
+    own non-list params, mirroring ``test_collision_monitor_param_set_matches_source``.
+    The ``string_array`` param ``smoother_plugins`` is the node's plugin list and is
+    excluded from this scalar check.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "smoother_server"
+        and not p.plugin
+        and p.type != "string_array"
+    }
+    expected = set(SMOOTHER_SERVER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"smoother_server scalar schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
