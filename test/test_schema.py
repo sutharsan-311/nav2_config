@@ -2093,6 +2093,94 @@ def test_collision_monitor_param_set_matches_source(parsed_params):
     )
 
 
+# The collision_detector's own scalar parameters, mapped to the exact default
+# each ``declare_or_get_parameter`` call uses in ``getParameters()`` in
+# nav2_collision_monitor/src/collision_detector_node.cpp (ROS 2 Jazzy). The
+# detector is the collision_monitor's lighter sibling: it only publishes a
+# detection state and does *not* gate the velocity command, so it has none of
+# the monitor's cmd_vel plumbing (``cmd_vel_in_topic``/``cmd_vel_out_topic``/
+# ``state_topic``/``stop_pub_timeout``), nor ``enabled`` or
+# ``use_realtime_priority``. Its own scalar set is therefore exactly the six
+# keys below. A copy-paste of the monitor's table here would hallucinate keys
+# that never bind on a running detector node, which the companion param-set
+# test forbids. The ``string_array`` params ``polygons`` and
+# ``observation_sources`` are the node's required user-supplied lists (no source
+# default) and are excluded from the scalar check.
+COLLISION_DETECTOR_SOURCE_DEFAULTS = {
+    "frequency": 10.0,
+    "base_frame_id": "base_footprint",
+    "odom_frame_id": "odom",
+    "transform_tolerance": 0.1,
+    "source_timeout": 2.0,
+    "base_shift_correction": True,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in COLLISION_DETECTOR_SOURCE_DEFAULTS.items()],
+)
+def test_collision_detector_default_matches_source(parsed_params, param, expected_default):
+    """Each collision_detector scalar param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from the node's ``getParameters()`` in
+    ``nav2_collision_monitor/src/collision_detector_node.cpp``; see
+    ``COLLISION_DETECTOR_SOURCE_DEFAULTS``. The required list params ``polygons``
+    and ``observation_sources`` have no source default and are excluded.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "collision_detector"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"collision_detector param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_collision_detector_param_set_matches_source(parsed_params):
+    """The collision_detector's scalar params must be exactly the source set.
+
+    Companion to ``test_collision_detector_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if a scalar param were
+    dropped (lost coverage) or an extra one hallucinated (a key that never binds on
+    a running node). This asserts set equality against
+    ``COLLISION_DETECTOR_SOURCE_DEFAULTS`` (from ``collision_detector_node.cpp``)
+    over the node's own non-list params, mirroring
+    ``test_collision_monitor_param_set_matches_source``. The ``string_array`` params
+    ``polygons`` and ``observation_sources`` are the node's required user-supplied
+    lists (no source default) and are excluded from this scalar check.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "collision_detector"
+        and not p.plugin
+        and p.type != "string_array"
+    }
+    expected = set(COLLISION_DETECTOR_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"collision_detector scalar schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # The smoother_server's own scalar parameters, mapped to the exact default each
 # ``declare_or_get_parameter`` call uses in on_configure() in
 # nav2_smoother/src/nav2_smoother.cpp (ROS 2 Jazzy). These are the collision
