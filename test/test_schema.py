@@ -2268,6 +2268,121 @@ def test_smoother_server_param_set_matches_source(parsed_params):
     )
 
 
+# route_server's own (non-plugin) scalar parameters and their source-declared
+# defaults. The route server composes several internal components, so these are
+# sourced from the files that actually declare each one in Nav2:
+#   - route_server.cpp:       route_frame, base_frame, max_planning_time, costmap_topic
+#   - route_tracker.cpp:      radius_to_achieve_node, boundary_radius_to_achieve_node,
+#                             tracker_update_rate, aggregate_blocked_ids
+#   - goal_intent_extractor.cpp: prune_goal, max_prune_dist_from_edge,
+#                             min_prune_dist_from_goal, min_prune_dist_from_start,
+#                             enable_nn_search, max_nn_search_iterations, num_nearest_nodes
+#   - route_planner.cpp:      max_iterations
+#   - graph_loader.cpp:       graph_filepath, graph_file_loader
+#   - graph_saver.cpp:        graph_file_saver
+#   - path_converter.cpp:     path_density, smoothing_radius, smoothing_angle_threshold,
+#                             smooth_corners
+# The two plugin-list params (edge_cost_functions, operations) are string_array
+# selectors for the edge-scorer/route-operation plugins and are covered separately.
+ROUTE_SERVER_SOURCE_DEFAULTS = {
+    "route_frame": "map",
+    "base_frame": "base_link",
+    "max_planning_time": 2.0,
+    "costmap_topic": "global_costmap/costmap_raw",
+    "radius_to_achieve_node": 2.0,
+    "boundary_radius_to_achieve_node": 1.0,
+    "tracker_update_rate": 50.0,
+    "aggregate_blocked_ids": False,
+    "prune_goal": True,
+    "max_prune_dist_from_edge": 8.0,
+    "min_prune_dist_from_goal": 0.15,
+    "min_prune_dist_from_start": 0.10,
+    "enable_nn_search": True,
+    "max_nn_search_iterations": 10000,
+    "num_nearest_nodes": 5,
+    "max_iterations": 0,
+    "graph_filepath": "",
+    "graph_file_loader": "GeoJsonGraphFileLoader",
+    "graph_file_saver": "GeoJsonGraphFileSaver",
+    "path_density": 0.05,
+    "smoothing_radius": 1.0,
+    "smoothing_angle_threshold": 2.9,
+    "smooth_corners": False,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in ROUTE_SERVER_SOURCE_DEFAULTS.items()],
+)
+def test_route_server_default_matches_source(parsed_params, param, expected_default):
+    """Each route_server scalar param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift. The
+    route server is assembled from several internal components, so the values are
+    taken from the file that declares each one (see ``ROUTE_SERVER_SOURCE_DEFAULTS``
+    for the per-param ``nav2_route/src`` source mapping). The ``string_array``
+    plugin-list params ``edge_cost_functions`` and ``operations`` are covered
+    separately.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "route_server"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"route_server param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, int):
+        assert isinstance(actual, int) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not an int (source declares an int)"
+        )
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_route_server_param_set_matches_source(parsed_params):
+    """The route_server's scalar params must be exactly the source set.
+
+    Companion to ``test_route_server_default_matches_source``: the defaults test
+    pins each *present* value but would stay green if a scalar param were dropped
+    (lost coverage) or an extra one hallucinated (a key that never binds on a
+    running node). This asserts set equality against
+    ``ROUTE_SERVER_SOURCE_DEFAULTS`` over the node's own non-list params, mirroring
+    ``test_smoother_server_param_set_matches_source``. The two ``string_array``
+    plugin-list params (``edge_cost_functions``, ``operations``) are excluded from
+    this scalar check.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "route_server"
+        and not p.plugin
+        and p.type != "string_array"
+    }
+    expected = set(ROUTE_SERVER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"route_server scalar schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
