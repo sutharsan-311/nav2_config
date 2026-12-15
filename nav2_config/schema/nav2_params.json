@@ -12776,8 +12776,8 @@
       "max": 1000.0
     },
     "unit": "",
-    "description": "Constant factor applied to the path curvature controlling the sharpness of the generated approach curve in the graceful control law. Higher lambda implies sharper curves.",
-    "impact": "Increasing lambda yields sharper, more direct approach curves to the dock; too high can demand turn rates the robot cannot execute smoothly, while too low produces wide, gentle arcs.",
+    "description": "Exponent applied to the path curvature in the graceful control law's speed-shaping term, which scales the commanded linear velocity as v = v_linear_max / (1 + beta * |curvature|^lambda). Together with beta it sets how the approach speed falls off with curvature.",
+    "impact": "Larger lambda concentrates the slowdown at high curvature, so the robot holds speed through gentle arcs but decelerates sharply in tight turns near the dock; smaller lambda spreads the slowdown more evenly across all curvatures. Must be non-negative.",
     "category": "control",
     "plugin_specific": false,
     "plugin": null,
