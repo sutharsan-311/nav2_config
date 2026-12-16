@@ -1784,6 +1784,85 @@ def test_docking_server_navigator_bt_xml_default_matches_source(parsed_params):
     )
 
 
+# The docking_server's own (non-dotted) double parameters are each subject to a
+# lower-bound floor enforced on *set* by ``ParameterHandler::validateParameterUpdatesCallback``
+# in nav2_docking/opennav_docking/src/parameter_handler.cpp (ROS 2 Jazzy). That
+# on-set callback skips any dotted (plugin/``controller.``) name and then, for
+# every remaining ``PARAMETER_DOUBLE``, rejects the update with
+# ``result.successful = false`` when the value falls below its floor:
+#   - ``controller_frequency`` is special-cased to require ``> 0.0`` ("it should
+#     be >0", line 80) — a strictly-positive floor, since it is used as a rate
+#     divisor (``1.0 / controller_frequency`` in docking_server.cpp);
+#   - every other server-level double hits the generic ``< 0.0`` branch ("it
+#     should be >=0", line 86), a non-negativity floor.
+# The schema's ``range.min`` is what the GUI uses to clamp/validate user input, so
+# a min below the source floor (or a missing min) would let the GUI offer a value
+# the node always rejects. This is the server-level mirror of
+# ``DOCKING_CONTROLLER_NONNEGATIVE_DOUBLES`` (which pins the ``controller.*``
+# doubles): ``True`` means the floor is strictly positive (min > 0.0), ``False``
+# means non-negative (min >= 0.0). Upper bounds are robot/deployment-specific and
+# are intentionally not asserted here. Update only alongside a verified upstream
+# change, citing the source line.
+DOCKING_SERVER_DOUBLE_FLOORS = {
+    "controller_frequency": True,
+    "initial_perception_timeout": False,
+    "wait_charge_timeout": False,
+    "dock_approach_timeout": False,
+    "rotate_to_dock_timeout": False,
+    "undock_linear_tolerance": False,
+    "undock_angular_tolerance": False,
+    "dock_prestaging_tolerance": False,
+    "rotation_angular_tolerance": False,
+    "odom_duration": False,
+}
+
+
+@pytest.mark.parametrize(
+    "param,strictly_positive",
+    [pytest.param(p, sp, id=p) for p, sp in DOCKING_SERVER_DOUBLE_FLOORS.items()],
+)
+def test_docking_server_double_min_matches_source_floor(
+    parsed_params, param, strictly_positive
+):
+    """Each docking_server own double must carry a ``range.min`` at its source floor.
+
+    ``validateParameterUpdatesCallback`` in the docking_server's
+    ``parameter_handler.cpp`` rejects a non-dotted ``controller_frequency`` set to
+    ``<= 0.0`` and any other non-dotted double set to ``< 0.0``, so the schema must
+    advertise that floor for the GUI to clamp input correctly. The generic range
+    tests only check ``min < max`` and that the default sits inside the range;
+    neither pins the min to the source-enforced floor. A strictly-positive param
+    (``controller_frequency``) must have ``range.min > 0.0`` — a zero min would let
+    the GUI offer the one value the node refuses — while the rest need only a
+    non-negative min. See ``DOCKING_SERVER_DOUBLE_FLOORS``; this mirrors
+    ``test_docking_controller_double_min_is_nonnegative`` for the server level.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server" and not p.plugin and p.param == param
+    ]
+    assert matches, f"docking_server param '{param}' is missing from the schema"
+    defn = matches[0]
+    assert defn.type == "double", (
+        f"'{param}' is type {defn.type!r}; source declares a double"
+    )
+    assert defn.range is not None and defn.range.min is not None, (
+        f"'{param}' has no range.min; source validateParameterUpdatesCallback "
+        f"enforces a {'> 0.0' if strictly_positive else '>= 0.0'} floor"
+    )
+    if strictly_positive:
+        assert defn.range.min > 0.0, (
+            f"'{param}' range.min is {defn.range.min!r}; source "
+            f"validateParameterUpdatesCallback rejects values <= 0.0, so the GUI "
+            f"floor must be strictly positive"
+        )
+    else:
+        assert defn.range.min >= 0.0, (
+            f"'{param}' range.min is {defn.range.min!r}; source "
+            f"validateParameterUpdatesCallback rejects values < 0.0"
+        )
+
+
 # The following_server's own (non-plugin, non-``controller.*``) parameters,
 # mapped to the exact default each ``declare_or_get_parameter`` call uses in
 # nav2_following/opennav_following/src/parameter_handler.cpp. The following_server
