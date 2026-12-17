@@ -1284,6 +1284,74 @@ def test_no_known_sample_yaml_mislabels(parsed_params, wrong_key, correct_param)
     )
 
 
+# Per-instance plugin parameters whose *leaf* name collides with a node-level
+# parameter of the same name under the same node, so they cannot be represented
+# as a bare-leaf plugin entry in this schema. Each maps
+# (node, leaf) -> (source_file, declared_default) with the source that proves the
+# leaf is really declared.
+#
+# The collision_monitor hosts its Polygon and Source objects as sub-parameters
+# namespaced by the instance name the user picks (e.g. ``PolygonStop.enabled``,
+# ``scan.source_timeout``). The Polygon and Source *base classes* each declare a
+# ``.enabled`` leaf, and Source additionally declares a ``.source_timeout`` leaf:
+#   - nav2_collision_monitor/src/polygon.cpp:   ``<name>.enabled`` (default true)
+#   - nav2_collision_monitor/src/source.cpp:    ``<name>.enabled`` (default true)
+#   - nav2_collision_monitor/src/source.cpp:    ``<name>.source_timeout``
+#     (default = the node-level ``source_timeout``, 2.0)
+# These are genuine, user-settable parameters, but the collision_monitor plugin
+# entries in this schema are stored under their *bare* leaf name (``min_points``,
+# ``topic``, ``visualize`` …) because the instance name is chosen at runtime and
+# is not known to the schema. The node itself ALSO declares top-level ``enabled``
+# and ``source_timeout`` params. Adding a plugin entry whose ``param``/``ros2_name``
+# is the bare ``enabled`` or ``source_timeout`` would therefore duplicate the
+# node-level entry on both the display key ``(node, param)`` and the effective
+# ``ros2_name`` — breaking ``test_node_param_uniqueness`` and
+# ``test_effective_ros2_name_unique_per_node`` — which is exactly what happens if
+# one follows a source scan and tries to "close the gap". This guard records that
+# these leaves are known and deliberately represented only by the node-level
+# params, so a future maintainer does not re-attempt the broken addition.
+# Representing them per-instance would need the schema/GUI to support an
+# instance-prefixed plugin-param key (e.g. ``<PolygonName>.enabled``), which the
+# current bare-leaf plugin model does not express.
+KNOWN_PLUGIN_LEAF_COLLISIONS = {
+    ("collision_monitor", "enabled"): ("polygon.cpp / source.cpp", True),
+    ("collision_monitor", "source_timeout"): ("source.cpp", 2.0),
+}
+
+
+@pytest.mark.parametrize(
+    "node,leaf",
+    [
+        pytest.param(node, leaf, id=f"{node}.{leaf}")
+        for (node, leaf) in KNOWN_PLUGIN_LEAF_COLLISIONS
+    ],
+)
+def test_known_plugin_leaf_collisions_have_single_node_entry(parsed_params, node, leaf):
+    """A plugin leaf that collides with a node-level param must not be duplicated.
+
+    For each documented collision (see ``KNOWN_PLUGIN_LEAF_COLLISIONS``), the leaf
+    name is declared both by a collision_monitor plugin base class (per instance,
+    e.g. ``PolygonStop.enabled``) and as a top-level node parameter. Because this
+    schema stores collision_monitor plugin params under their bare leaf name, the
+    plugin form cannot be added without duplicating the node-level entry. This
+    asserts exactly one entry carries that ``(node, leaf)`` key and that it is the
+    node-level (non-plugin) one — pinning the deliberate single-entry
+    representation so a source-driven "gap close" cannot silently reintroduce the
+    duplicate the uniqueness tests would reject.
+    """
+    matches = [p for p in parsed_params if p.node == node and p.param == leaf]
+    assert len(matches) == 1, (
+        f"'{node}.{leaf}' should have exactly one schema entry (the node-level "
+        f"param); found {len(matches)}. The per-instance plugin form of this leaf "
+        f"cannot be added under its bare name without colliding — see "
+        f"KNOWN_PLUGIN_LEAF_COLLISIONS."
+    )
+    assert matches[0].plugin is None, (
+        f"'{node}.{leaf}' must be the node-level (plugin=None) param, not a "
+        f"plugin-specific entry; got plugin={matches[0].plugin!r}."
+    )
+
+
 # The full set of parameters the SimpleChargingDock plugin declares in source,
 # mapped to the exact default each ``declare_or_get_parameter`` call uses, from
 # nav2_docking/opennav_docking/src/simple_charging_dock.cpp (ROS 2 Jazzy). The
