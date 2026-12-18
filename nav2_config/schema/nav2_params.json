@@ -4495,6 +4495,90 @@
   },
   {
     "node": "amcl",
+    "param": "initialize_at_saved_pose",
+    "type": "bool",
+    "default": false,
+    "range": null,
+    "unit": "",
+    "description": "When true, AMCL initialises the particle filter from the pose stored in the file at 'saved_pose_filepath' instead of the configured 'initial_pose' (or the last 'set_initial_pose' value). On activation it reads the saved pose if the file exists; if the file is missing it logs a warning and falls back to the normal initial-pose behaviour. Pairs with 'save_pose_rate', which periodically writes the current estimate to that file so the robot can resume localisation across restarts.",
+    "impact": "Enable on robots that restart in the same spot they stopped so they resume from their last known pose without a manual re-localisation. Leave false if the robot may be moved while powered off, since restoring a stale saved pose would start the filter at the wrong location.",
+    "category": "initialization",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": true,
+    "tags": [
+      "amcl",
+      "pose",
+      "persistence",
+      "initialization"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "amcl",
+    "param": "saved_pose_filepath",
+    "type": "string",
+    "default": "/tmp/amcl_saved_pose",
+    "range": null,
+    "unit": "",
+    "description": "Filesystem path AMCL uses to persist the latest pose estimate. The pose is written at 'save_pose_rate' Hz (atomically, via a temporary '.tmp' file that is then renamed) and read back on activation when 'initialize_at_saved_pose' is true.",
+    "impact": "The default '/tmp/amcl_saved_pose' lives on a volatile filesystem that is typically cleared on reboot, so the saved pose does not survive a power cycle; point this at persistent storage (e.g. under the robot's home or config directory) if you want cross-reboot pose persistence. The directory must exist and be writable or saving silently fails.",
+    "category": "connectivity",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": true,
+    "tags": [
+      "amcl",
+      "pose",
+      "persistence",
+      "file"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "amcl",
+    "param": "freespace_downsampling",
+    "type": "bool",
+    "default": false,
+    "range": null,
+    "unit": "",
+    "description": "Controls how densely the map's free (unoccupied) cells are indexed for uniform particle sampling during global localisation and pose resets. When false every free cell is a candidate; when true the map is subsampled with a stride of 2 in both x and y, so roughly one quarter of the free cells are indexed.",
+    "impact": "Enable on very large maps to cut the memory and build time of the free-space index and speed up global localisation, at the cost of a coarser set of candidate positions when scattering particles. Keep false (the default) on normal-sized maps where full-resolution sampling gives the best initial particle coverage. Re-read only when the map is (re)loaded, so a running change takes effect on the next map update or node restart.",
+    "category": "performance",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": false,
+    "tags": [
+      "amcl",
+      "sampling",
+      "global_localization",
+      "performance"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "amcl",
+    "param": "allow_parameter_qos_overrides",
+    "type": "bool",
+    "default": true,
+    "range": null,
+    "unit": "",
+    "description": "Whether the laser-scan subscription declares ROS 2 QoS-override parameters, letting the scan topic's QoS (reliability, durability, depth) be tuned at launch via 'qos_overrides' parameters instead of being fixed in code. Applied when the subscription is created, so it only takes effect from node start-up.",
+    "impact": "Leave true to retain the flexibility to match the lidar driver's QoS profile from the launch/params file. Set false to lock the subscription to AMCL's built-in QoS and forbid overrides, which can prevent accidental QoS mismatches that would silently drop scan messages. Changing it requires a node restart.",
+    "category": "connectivity",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": false,
+    "tags": [
+      "amcl",
+      "qos",
+      "laser",
+      "topic"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "amcl",
     "param": "scan_topic",
     "type": "string",
     "default": "scan",
