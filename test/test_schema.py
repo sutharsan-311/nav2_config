@@ -1542,6 +1542,79 @@ def test_simple_non_charging_dock_is_charging_dock_subset():
         )
 
 
+# The node-level parameters the docking_server's ParameterHandler declares in
+# source, mapped to the exact default each ``declare_or_get_parameter`` call
+# uses, from nav2_docking/opennav_docking/src/parameter_handler.cpp (ROS 2 Jazzy).
+# These are the server-wide docking parameters (as opposed to the pluginized dock
+# params above or the ``controller.*`` approach-control params below), so they
+# carry ``plugin: null`` and a bare, dot-free ``param`` name. The generic tests
+# only verify a default matches its own declared type, which would let a silent
+# edit of (for example) dock_approach_timeout from 30.0 to 3.0 pass. This table
+# locks these defaults to source truth via
+# ``test_docking_server_node_default_matches_source``, completing the docking
+# coverage alongside the two dock-plugin tables and the controller table.
+#
+# ``dock_backwards`` is deliberately omitted: parameter_handler.cpp declares it
+# with *no* default inside a try/except (it is deprecated in favour of the dock
+# plugin's ``dock_direction``) and only reads it when the user supplies one, so
+# there is no source-declared default to pin. Update this table only alongside a
+# verified upstream change, citing the source line.
+DOCKING_SERVER_NODE_SOURCE_DEFAULTS = {
+    "controller_frequency": 50.0,
+    "initial_perception_timeout": 5.0,
+    "wait_charge_timeout": 5.0,
+    "dock_approach_timeout": 30.0,
+    "rotate_to_dock_timeout": 10.0,
+    "undock_linear_tolerance": 0.05,
+    "undock_angular_tolerance": 0.05,
+    "max_retries": 3,
+    "base_frame": "base_link",
+    "fixed_frame": "odom",
+    "dock_prestaging_tolerance": 0.5,
+    "rotation_angular_tolerance": 0.05,
+    "odom_topic": "odom",
+    "odom_duration": 0.3,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in DOCKING_SERVER_NODE_SOURCE_DEFAULTS.items()],
+)
+def test_docking_server_node_default_matches_source(parsed_params, param, expected_default):
+    """Each node-level docking_server param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift, for
+    the server-wide docking parameters (``plugin: null``, dot-free name). Values are
+    taken from ``parameter_handler.cpp``; see ``DOCKING_SERVER_NODE_SOURCE_DEFAULTS``.
+    ``max_retries`` is an ``int`` and the rest are either ``double`` or ``string``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "docking_server" and p.plugin is None and p.param == param
+    ]
+    assert matches, (
+        f"node-level docking_server param '{param}' is missing from the schema"
+    )
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
 # The full set of ``controller.*`` parameters the docking Controller declares in
 # source, mapped to the exact default each ``declare_or_get_parameter`` call
 # uses, from nav2_docking/opennav_docking/src/controller.cpp (ROS 2 Jazzy). The
