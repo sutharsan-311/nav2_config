@@ -8403,6 +8403,26 @@
   },
   {
     "node": "global_costmap",
+    "param": "inflation_layer.num_threads",
+    "type": "int",
+    "default": -1,
+    "unit": "",
+    "description": "Number of OpenMP threads used to parallelize the global inflation computation. -1 selects automatically (half the available CPU cores); a positive value pins the thread count. Values below -1 are rejected, and a value exceeding the available cores is ignored at runtime.",
+    "impact": "Raising the thread count can speed up inflation on large global costmaps with many obstacle cells, but offers diminishing returns because inflation is memory-bandwidth bound; leave at -1 (auto) unless profiling shows inflation is a bottleneck. Ignored entirely when the build has no OpenMP support.",
+    "category": "layers",
+    "plugin_specific": true,
+    "plugin": "inflation_layer",
+    "hot_reload": true,
+    "tags": [
+      "global_costmap",
+      "inflation",
+      "performance",
+      "threads"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "global_costmap",
     "param": "inflation_layer.plugin",
     "type": "string",
     "default": "nav2_costmap_2d::InflationLayer",
@@ -8844,6 +8864,25 @@
   },
   {
     "node": "global_costmap",
+    "param": "static_layer.restore_cleared_footprint",
+    "type": "bool",
+    "default": true,
+    "unit": "",
+    "description": "When footprint_clearing_enabled is true, restore the static-map values under the footprint from cached data after the robot passes, instead of leaving those cells permanently cleared. Only meaningful while footprint_clearing_enabled is true; an attempt to enable it when footprint clearing is off is rejected.",
+    "impact": "Keep enabled (default) so footprint clearing is transient and the underlying static map is not erased as the robot drives over it; disable only if you want cells cleared by the footprint to stay cleared. Has no effect unless footprint_clearing_enabled is true.",
+    "category": "layers",
+    "plugin_specific": true,
+    "plugin": "static_layer",
+    "hot_reload": true,
+    "tags": [
+      "global_costmap",
+      "static_layer",
+      "clearing"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "global_costmap",
     "param": "static_layer.map_topic",
     "type": "string",
     "default": "",
@@ -9166,6 +9205,26 @@
       "local_costmap",
       "inflation",
       "unknown"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "local_costmap",
+    "param": "inflation_layer.num_threads",
+    "type": "int",
+    "default": -1,
+    "unit": "",
+    "description": "Number of OpenMP threads used to parallelize the local inflation computation. -1 selects automatically (half the available CPU cores); a positive value pins the thread count. Values below -1 are rejected, and a value exceeding the available cores is ignored at runtime.",
+    "impact": "Raising the thread count can speed up inflation when the local costmap is large or updated frequently, but gains taper off because inflation is memory-bandwidth bound; leave at -1 (auto) unless profiling shows inflation is a bottleneck. Ignored entirely when the build has no OpenMP support.",
+    "category": "layers",
+    "plugin_specific": true,
+    "plugin": "inflation_layer",
+    "hot_reload": true,
+    "tags": [
+      "local_costmap",
+      "inflation",
+      "performance",
+      "threads"
     ],
     "post_set_action": null
   },
