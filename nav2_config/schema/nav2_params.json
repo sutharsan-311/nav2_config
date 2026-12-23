@@ -7095,6 +7095,175 @@
     "post_set_action": null
   },
   {
+    "node": "smoother_server",
+    "param": "constrained_smoother.path_upsampling_factor",
+    "type": "int",
+    "default": 1,
+    "range": {
+      "min": 1
+    },
+    "unit": "",
+    "description": "Factor by which the optimized path is upsampled (interpolated) after smoothing (1 = no upsampling).",
+    "impact": "Higher values increase the output path point density, giving the controller a finer path to follow at the cost of more points; 1 leaves the density unchanged. Typically paired with path_downsampling_factor to optimize fewer points then restore resolution.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "resolution"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.cost_check_points",
+    "type": "double_array",
+    "default": [],
+    "range": null,
+    "unit": "",
+    "description": "Optional extra robot body points at which costmap cost is sampled, given as a flat list of triples [x1, y1, weight1, x2, y2, weight2, ...] in the robot base frame; the per-point weights are normalized to sum to 1. An empty list checks cost only at the path point itself.",
+    "impact": "Adding points lets the smoother account for the robot's extent (e.g. corners) when pushing the path away from obstacles, improving clearance for large footprints, at extra solver cost; the list length must be a multiple of 3 or the plugin fails to configure. Leave empty for point-robot behaviour.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "collision"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.reversing_enabled",
+    "type": "bool",
+    "default": true,
+    "range": null,
+    "unit": "",
+    "description": "Whether the smoother may keep direction-reversal (cusp) segments in the path. When true the optimizer detects reversing motion and smooths each forward/backward segment independently.",
+    "impact": "Enable for robots that drive in reverse (e.g. car-like robots performing multi-point manoeuvres) so cusps are preserved and smoothed; disable to forbid reversing, forcing a forward-only smoothed path. Only meaningful for robots capable of reversing.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "cusp"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.keep_start_orientation",
+    "type": "bool",
+    "default": true,
+    "range": null,
+    "unit": "",
+    "description": "Whether the orientation of the path's first pose is held fixed during optimization instead of being inferred from the smoothed geometry.",
+    "impact": "Keep true to respect the robot's actual current heading at the path start, avoiding an abrupt initial turn; set false to let the smoother choose the start orientation from the path shape when the incoming heading should not be preserved.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "orientation"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.keep_goal_orientation",
+    "type": "bool",
+    "default": true,
+    "range": null,
+    "unit": "",
+    "description": "Whether the orientation of the path's final (goal) pose is held fixed during optimization instead of being inferred from the smoothed geometry.",
+    "impact": "Keep true to honour the goal heading requested by the planner; set false to let the smoother pick the final orientation from the path shape when the exact goal heading is not required, which can yield a smoother approach.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "orientation"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.optimizer.linear_solver_type",
+    "type": "string",
+    "default": "SPARSE_NORMAL_CHOLESKY",
+    "range": {
+      "options": [
+        "SPARSE_NORMAL_CHOLESKY",
+        "DENSE_QR"
+      ]
+    },
+    "unit": "",
+    "description": "Ceres linear solver used to solve the smoothing optimization problem. SPARSE_NORMAL_CHOLESKY exploits the sparse problem structure; DENSE_QR solves it densely.",
+    "impact": "SPARSE_NORMAL_CHOLESKY is usually faster for the large sparse paths typical of smoothing and is the recommended default; DENSE_QR can be more robust on very small problems but scales poorly. An unlisted value makes the plugin fail to configure.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "optimizer"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.optimizer.max_iterations",
+    "type": "int",
+    "default": 100,
+    "range": {
+      "min": 1
+    },
+    "unit": "",
+    "description": "Maximum number of iterations the Ceres solver runs per smoothing request before returning its best result.",
+    "impact": "Higher limits let the solver converge more fully on hard paths, improving smoothing quality but increasing worst-case solve time; lower limits bound latency at the risk of returning an under-converged path. Reduce if the smoother overruns its time budget.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "optimizer"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "smoother_server",
+    "param": "constrained_smoother.optimizer.debug_optimizer",
+    "type": "bool",
+    "default": false,
+    "range": null,
+    "unit": "",
+    "description": "Whether to run the Ceres solver in debug mode, emitting per-iteration convergence diagnostics to the log.",
+    "impact": "Enable only when diagnosing why smoothing fails to converge or produces poor paths; the extra logging adds overhead and noise, so keep false in production.",
+    "category": "planning",
+    "plugin_specific": true,
+    "plugin": "ConstrainedSmoother",
+    "hot_reload": false,
+    "tags": [
+      "smoother",
+      "constrained_smoother",
+      "optimizer"
+    ],
+    "post_set_action": null
+  },
+  {
     "node": "waypoint_follower",
     "param": "wait_at_waypoint.plugin",
     "type": "string",
