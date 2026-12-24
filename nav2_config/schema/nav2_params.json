@@ -15044,9 +15044,9 @@
     "node": "loopback_simulator",
     "param": "scan_angle_min",
     "type": "double",
-    "default": -3.14159,
+    "default": -3.141592653589793,
     "range": {
-      "min": -3.14159,
+      "min": -3.141592653589793,
       "max": 0.0
     },
     "unit": "rad",
@@ -15067,10 +15067,10 @@
     "node": "loopback_simulator",
     "param": "scan_angle_max",
     "type": "double",
-    "default": 3.14159,
+    "default": 3.141592653589793,
     "range": {
       "min": 0.0,
-      "max": 3.14159
+      "max": 3.141592653589793
     },
     "unit": "rad",
     "description": "End angle of the simulated laser scan arc, measured counter-clockwise from the scanner's forward direction.",

@@ -2401,6 +2401,109 @@ def test_collision_detector_param_set_matches_source(parsed_params):
     )
 
 
+# The loopback_simulator's parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in ``configure()`` in
+# nav2_loopback_sim/src/loopback_simulator.cpp (ROS 2 Jazzy). The loopback
+# simulator is a lightweight kinematic stand-in for Gazebo: it echoes commanded
+# velocity as perfect odometry and raytraces the static map into a synthetic
+# laser scan, so its parameters are all plain node declares with no plugins and
+# no required user-supplied lists. Two defaults are easy to get subtly wrong and
+# are pinned here against source truth: ``odom_publish_dur`` defaults to the
+# *runtime value of* ``update_duration`` (the C++ passes ``update_dur_`` as the
+# fallback, i.e. 0.01, not a literal of its own), and ``scan_angle_min`` /
+# ``scan_angle_max`` default to ``-M_PI`` / ``M_PI`` — the full-precision
+# ``math.pi``, not a rounded ``3.14159``. The generic tests only check a default
+# matches its declared ``type``, so an edit of (for example) ``scan_range_max``
+# from 30.0 to 300.0 would pass; this table locks each default to source and,
+# via ``test_loopback_simulator_param_set_matches_source``, forbids a dropped or
+# hallucinated key. Note the param name ``scan_use_inf`` (bound to the C++
+# ``use_inf_`` member) — the name, not the member, is what a running node reports.
+LOOPBACK_SIMULATOR_SOURCE_DEFAULTS = {
+    "update_duration": 0.01,
+    "base_frame_id": "base_footprint",
+    "map_frame_id": "map",
+    "odom_frame_id": "odom",
+    "scan_frame_id": "base_scan",
+    "odom_publish_dur": 0.01,
+    "scan_publish_dur": 0.1,
+    "publish_map_odom_tf": True,
+    "scan_range_min": 0.05,
+    "scan_range_max": 30.0,
+    "scan_angle_min": -math.pi,
+    "scan_angle_max": math.pi,
+    "scan_angle_increment": 0.0261,
+    "scan_use_inf": True,
+    "scan_noise_std": 0.01,
+    "publish_scan": True,
+    "publish_clock": True,
+    "speed_factor": 1.0,
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in LOOPBACK_SIMULATOR_SOURCE_DEFAULTS.items()],
+)
+def test_loopback_simulator_default_matches_source(parsed_params, param, expected_default):
+    """Each loopback_simulator param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    Values are taken from the node's ``configure()`` in
+    ``nav2_loopback_sim/src/loopback_simulator.cpp``; see
+    ``LOOPBACK_SIMULATOR_SOURCE_DEFAULTS``. ``scan_angle_min``/``scan_angle_max``
+    are compared against the full-precision ``math.pi`` (not a rounded literal).
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "loopback_simulator"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"loopback_simulator param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_loopback_simulator_param_set_matches_source(parsed_params):
+    """The loopback_simulator's params must be exactly the source set.
+
+    Companion to ``test_loopback_simulator_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if a param were dropped
+    (lost coverage) or an extra one hallucinated (a key that never binds on a
+    running node). This asserts set equality against
+    ``LOOPBACK_SIMULATOR_SOURCE_DEFAULTS`` (from ``loopback_simulator.cpp``) over
+    the node's own params, mirroring
+    ``test_collision_detector_param_set_matches_source``. The node declares no
+    plugins and no required user-supplied lists, so every one of its parameters is
+    covered by the table.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "loopback_simulator"
+        and not p.plugin
+    }
+    expected = set(LOOPBACK_SIMULATOR_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"loopback_simulator schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # The smoother_server's own scalar parameters, mapped to the exact default each
 # ``declare_or_get_parameter`` call uses in on_configure() in
 # nav2_smoother/src/nav2_smoother.cpp (ROS 2 Jazzy). These are the collision
