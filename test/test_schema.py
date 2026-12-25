@@ -2706,6 +2706,97 @@ def test_route_server_param_set_matches_source(parsed_params):
     )
 
 
+# The map_saver's own parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in on_configure() in
+# nav2_map_server/src/map_saver/map_saver.cpp (ROS 2 Jazzy). map_saver is a plain
+# lifecycle node — it hosts no pluginized sub-objects and takes no required
+# user-supplied lists, so every one of its parameters is a flat node declare and
+# is covered by this table. Four are declared directly in map_saver.cpp:
+#   - save_map_timeout            (line 65, default 2.0, seconds)
+#   - free_thresh_default         (line 67, default 0.25)
+#   - occupied_thresh_default     (line 69, default 0.65)
+#   - map_subscribe_transient_local (line 71, default true)
+# ``introspection_mode`` is not declared in map_saver.cpp; it is added
+# automatically for every nav2 service server by ``nav2::setIntrospectionMode``
+# (nav2_ros_common/include/nav2_ros_common/node_utils.hpp:402,
+# ``declare_parameter("introspection_mode", rclcpp::ParameterValue("disabled"))``)
+# because map_saver exposes the SaveMap service. The generic tests only verify a
+# default matches its declared ``type``, which would let a silent edit of (for
+# example) occupied_thresh_default from 0.65 to 6.5 pass. This table locks each
+# default to source truth and, via ``test_map_saver_param_set_matches_source``,
+# forbids a dropped or hallucinated key. Update it only alongside a verified
+# upstream change, citing the source line.
+MAP_SAVER_SOURCE_DEFAULTS = {
+    "save_map_timeout": 2.0,
+    "free_thresh_default": 0.25,
+    "occupied_thresh_default": 0.65,
+    "map_subscribe_transient_local": True,
+    "introspection_mode": "disabled",
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in MAP_SAVER_SOURCE_DEFAULTS.items()],
+)
+def test_map_saver_default_matches_source(parsed_params, param, expected_default):
+    """Each map_saver param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    The threshold/timeout defaults are taken from the node's ``on_configure()`` in
+    ``nav2_map_server/src/map_saver/map_saver.cpp`` and ``introspection_mode`` from
+    the shared ``nav2::setIntrospectionMode`` helper; see
+    ``MAP_SAVER_SOURCE_DEFAULTS``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "map_saver"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"map_saver param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_map_saver_param_set_matches_source(parsed_params):
+    """The map_saver's params must be exactly the source set.
+
+    Companion to ``test_map_saver_default_matches_source``: the defaults test pins
+    each *present* value but would stay green if a param were dropped (lost
+    coverage) or an extra one hallucinated (a key that never binds on a running
+    node). This asserts set equality against ``MAP_SAVER_SOURCE_DEFAULTS`` over the
+    node's own params, mirroring ``test_loopback_simulator_param_set_matches_source``.
+    map_saver declares no plugins and no required user-supplied lists, so every one
+    of its parameters is covered by the table.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "map_saver"
+        and not p.plugin
+    }
+    expected = set(MAP_SAVER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"map_saver schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
