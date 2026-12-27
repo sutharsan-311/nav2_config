@@ -2797,6 +2797,102 @@ def test_map_saver_param_set_matches_source(parsed_params):
     )
 
 
+# The waypoint_follower's own parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in
+# nav2_waypoint_follower/src/parameter_handler.cpp (ROS 2 Jazzy). The
+# waypoint_follower drives the robot through a list of goals and runs a task
+# executor plugin at each one; the generic tests only check a default matches its
+# own declared ``type``, so a silent edit of (for example) ``loop_rate`` from 20
+# to 2 (sluggish goal cycling) or a flip of ``stop_on_failure`` would pass. This
+# table locks each own default to source truth and, via
+# ``test_waypoint_follower_param_set_matches_source``, forbids a dropped or
+# hallucinated key. The four scalar params come from ``parameter_handler.cpp``;
+# ``introspection_mode`` is the shared base-node param from the
+# ``nav2::setIntrospectionMode`` helper (nav2_ros_common/node_utils.hpp, default
+# "disabled"), mirroring how ``MAP_SAVER_SOURCE_DEFAULTS`` includes it. The task
+# executor's per-plugin params (``wait_at_waypoint.*`` etc.) carry a non-null
+# ``plugin`` and are excluded. Update it only alongside a verified upstream
+# change, citing the source line.
+WAYPOINT_FOLLOWER_SOURCE_DEFAULTS = {
+    "stop_on_failure": True,
+    "loop_rate": 20,
+    "waypoint_task_executor_plugin": "wait_at_waypoint",
+    "global_frame_id": "map",
+    "introspection_mode": "disabled",
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in WAYPOINT_FOLLOWER_SOURCE_DEFAULTS.items()],
+)
+def test_waypoint_follower_default_matches_source(parsed_params, param, expected_default):
+    """Each waypoint_follower own param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    The four scalar defaults are taken from the node's ``ParameterHandler`` in
+    ``nav2_waypoint_follower/src/parameter_handler.cpp`` and ``introspection_mode``
+    from the shared ``nav2::setIntrospectionMode`` helper; see
+    ``WAYPOINT_FOLLOWER_SOURCE_DEFAULTS``. The task executor plugin params
+    (``plugin`` non-null) are excluded.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "waypoint_follower"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"waypoint_follower param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, int):
+        assert isinstance(actual, int) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not an int (source declares an int)"
+        )
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_waypoint_follower_param_set_matches_source(parsed_params):
+    """The waypoint_follower's own params must be exactly the source set.
+
+    Companion to ``test_waypoint_follower_default_matches_source``: the defaults
+    test pins each *present* value but would stay green if an own param were
+    dropped (lost coverage) or an extra one hallucinated (a key that never binds
+    on a running node). This asserts set equality against
+    ``WAYPOINT_FOLLOWER_SOURCE_DEFAULTS`` over the node's own (non-plugin) params,
+    mirroring ``test_map_saver_param_set_matches_source``. The task executor's
+    per-plugin params (``wait_at_waypoint.*``, ``photo_at_waypoint.*``,
+    ``input_at_waypoint.*``) carry a non-null ``plugin`` and are excluded.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "waypoint_follower"
+        and not p.plugin
+    }
+    expected = set(WAYPOINT_FOLLOWER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"waypoint_follower own schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
