@@ -2893,6 +2893,91 @@ def test_waypoint_follower_param_set_matches_source(parsed_params):
     )
 
 
+# The map_server's own parameters, mapped to the exact default each
+# ``declare_or_get_parameter`` call uses in
+# nav2_map_server/src/map_server/map_server.cpp (ROS 2 Jazzy). The map_server
+# publishes a static occupancy grid loaded from a YAML file; the generic tests
+# only check a default matches its own declared ``type``, so a silent edit of
+# (for example) ``topic_name`` from "map" to "" or ``frame_id`` away from "map"
+# would pass. This table locks each own default to source truth and, via
+# ``test_map_server_param_set_matches_source``, forbids a dropped or hallucinated
+# key. ``yaml_filename``, ``topic_name`` and ``frame_id`` come from the node's
+# ``on_configure()``; ``introspection_mode`` is the shared base-node param from
+# the ``nav2::setIntrospectionMode`` helper (nav2_ros_common/node_utils.hpp,
+# default "disabled"), mirroring how ``MAP_SAVER_SOURCE_DEFAULTS`` includes it.
+# map_server declares no plugins. Update it only alongside a verified upstream
+# change, citing the source line.
+MAP_SERVER_SOURCE_DEFAULTS = {
+    "yaml_filename": "",
+    "topic_name": "map",
+    "frame_id": "map",
+    "introspection_mode": "disabled",
+}
+
+
+@pytest.mark.parametrize(
+    "param,expected_default",
+    [pytest.param(p, d, id=p) for p, d in MAP_SERVER_SOURCE_DEFAULTS.items()],
+)
+def test_map_server_default_matches_source(parsed_params, param, expected_default):
+    """Each map_server own param must carry its source-declared default.
+
+    Guards the schema's most important correctness property — the default value a
+    user sees for a parameter they have not overridden — against silent drift.
+    ``yaml_filename`` (empty), ``topic_name`` ("map") and ``frame_id`` ("map") are
+    taken from the node's ``on_configure()`` in
+    ``nav2_map_server/src/map_server/map_server.cpp`` and ``introspection_mode``
+    from the shared ``nav2::setIntrospectionMode`` helper; see
+    ``MAP_SERVER_SOURCE_DEFAULTS``.
+    """
+    matches = [
+        p for p in parsed_params
+        if p.node == "map_server"
+        and not p.plugin
+        and p.param == param
+    ]
+    assert matches, f"map_server param '{param}' is missing from the schema"
+    actual = matches[0].default
+    if isinstance(expected_default, bool):
+        assert actual is expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    elif isinstance(expected_default, float):
+        assert isinstance(actual, (int, float)) and not isinstance(actual, bool), (
+            f"'{param}' default {actual!r} is not numeric (source declares a double)"
+        )
+        assert abs(actual - expected_default) < 1e-9, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+    else:
+        assert actual == expected_default, (
+            f"'{param}' default is {actual!r}; source declares {expected_default!r}"
+        )
+
+
+def test_map_server_param_set_matches_source(parsed_params):
+    """The map_server's own params must be exactly the source set.
+
+    Companion to ``test_map_server_default_matches_source``: the defaults test
+    pins each *present* value but would stay green if an own param were dropped
+    (lost coverage) or an extra one hallucinated (a key that never binds on a
+    running node). This asserts set equality against ``MAP_SERVER_SOURCE_DEFAULTS``
+    over the node's own params, mirroring ``test_map_saver_param_set_matches_source``.
+    map_server declares no plugins and no required user-supplied lists, so every
+    one of its parameters is covered by the table.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == "map_server"
+        and not p.plugin
+    }
+    expected = set(MAP_SERVER_SOURCE_DEFAULTS)
+    assert schema_params == expected, (
+        f"map_server schema params differ from source: "
+        f"missing={expected - schema_params}, unexpected={schema_params - expected}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
