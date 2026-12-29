@@ -2978,6 +2978,61 @@ def test_map_server_param_set_matches_source(parsed_params):
     )
 
 
+# Both costmap-filter-info servers are instances of nav2_map_server's
+# CostmapFilterInfoServer (nav2_map_server/src/costmap_filter_info/
+# costmap_filter_info_server.cpp, ROS 2 Jazzy). Its ``on_configure`` declares
+# exactly five parameters via ``declare_or_get_parameter`` — ``filter_info_topic``,
+# ``type``, ``mask_topic``, ``base`` and ``multiplier`` — and nothing else. Unlike
+# the other source-pinned nodes, the *defaults* are deliberately NOT pinned here:
+# the schema carries the keepout-/speed-specific sample-config values (e.g. ``type``
+# 0 for keepout vs 1 for speed, and the per-filter topic names) rather than the raw
+# declare_or_get defaults, so a default-equality test would not apply. What is
+# source-invariant is the *parameter set*, so this pins that each node's curated
+# schema params are exactly those five declared names. Update only alongside a
+# verified upstream change, citing the source line.
+COSTMAP_FILTER_INFO_SERVER_SOURCE_PARAMS = {
+    "filter_info_topic",
+    "type",
+    "mask_topic",
+    "base",
+    "multiplier",
+}
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        pytest.param("keepout_costmap_filter_info_server", id="keepout"),
+        pytest.param("speed_costmap_filter_info_server", id="speed"),
+    ],
+)
+def test_costmap_filter_info_server_param_set_matches_source(parsed_params, node):
+    """Each costmap-filter-info server's params must be exactly the source set.
+
+    Both ``keepout_costmap_filter_info_server`` and
+    ``speed_costmap_filter_info_server`` are instances of nav2_map_server's
+    ``CostmapFilterInfoServer``, whose ``on_configure`` declares exactly five
+    parameters (``filter_info_topic``, ``type``, ``mask_topic``, ``base``,
+    ``multiplier``) in ``costmap_filter_info_server.cpp``. The generic structural
+    tests never check that a node's param *set* matches what the source declares,
+    so a dropped entry (lost coverage) or a hallucinated one (a key that never
+    binds on a running node) would pass unnoticed — exactly what the other
+    ``*_param_set_matches_source`` tests guard for their nodes. This asserts set
+    equality against ``COSTMAP_FILTER_INFO_SERVER_SOURCE_PARAMS`` for each node.
+    Defaults are deliberately not pinned: the schema carries the keepout-/speed-
+    specific sample-config values, not the raw declare_or_get defaults.
+    """
+    schema_params = {
+        p.param for p in parsed_params
+        if p.node == node and not p.plugin
+    }
+    assert schema_params == COSTMAP_FILTER_INFO_SERVER_SOURCE_PARAMS, (
+        f"{node} schema params differ from source: "
+        f"missing={COSTMAP_FILTER_INFO_SERVER_SOURCE_PARAMS - schema_params}, "
+        f"unexpected={schema_params - COSTMAP_FILTER_INFO_SERVER_SOURCE_PARAMS}"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Category taxonomy consistency
 # ---------------------------------------------------------------------------
