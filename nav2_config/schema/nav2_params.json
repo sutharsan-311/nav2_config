@@ -17015,6 +17015,33 @@
     "post_set_action": null
   },
   {
+    "node": "keepout_filter_mask_server",
+    "param": "introspection_mode",
+    "type": "string",
+    "default": "disabled",
+    "range": {
+      "options": [
+        "disabled",
+        "metadata",
+        "contents"
+      ]
+    },
+    "unit": "",
+    "description": "Controls ROS 2 service-call introspection for this map server's services (GetMap and LoadMap). 'disabled' turns introspection off (default); 'metadata' records request/response metadata only; 'contents' records full message data. The keepout filter mask server is a nav2_map_server::MapServer instance, so the parameter is declared automatically by nav2::setIntrospectionMode via nav2_ros_common/include/nav2_ros_common/node_utils.hpp; requires rclcpp >= 29.",
+    "impact": "Enabling introspection surfaces mask service call details on ROS topics, aiding diagnosis of mask-loading failures. 'metadata' is lightweight; 'contents' includes full mask data and carries significant serialisation overhead — use only briefly during debugging. Keep 'disabled' in production.",
+    "category": "debug",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": false,
+    "tags": [
+      "keepout_filter_mask_server",
+      "introspection",
+      "debugging",
+      "ros2"
+    ],
+    "post_set_action": null
+  },
+  {
     "node": "speed_filter_mask_server",
     "param": "topic_name",
     "type": "string",
@@ -17074,6 +17101,33 @@
       "filter",
       "frames",
       "tf"
+    ],
+    "post_set_action": null
+  },
+  {
+    "node": "speed_filter_mask_server",
+    "param": "introspection_mode",
+    "type": "string",
+    "default": "disabled",
+    "range": {
+      "options": [
+        "disabled",
+        "metadata",
+        "contents"
+      ]
+    },
+    "unit": "",
+    "description": "Controls ROS 2 service-call introspection for this map server's services (GetMap and LoadMap). 'disabled' turns introspection off (default); 'metadata' records request/response metadata only; 'contents' records full message data. The speed filter mask server is a nav2_map_server::MapServer instance, so the parameter is declared automatically by nav2::setIntrospectionMode via nav2_ros_common/include/nav2_ros_common/node_utils.hpp; requires rclcpp >= 29.",
+    "impact": "Enabling introspection surfaces mask service call details on ROS topics, aiding diagnosis of mask-loading failures. 'metadata' is lightweight; 'contents' includes full mask data and carries significant serialisation overhead — use only briefly during debugging. Keep 'disabled' in production.",
+    "category": "debug",
+    "plugin_specific": false,
+    "plugin": null,
+    "hot_reload": false,
+    "tags": [
+      "speed_filter_mask_server",
+      "introspection",
+      "debugging",
+      "ros2"
     ],
     "post_set_action": null
   },
